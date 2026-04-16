@@ -1,0 +1,327 @@
+"""Anthropic Update Watcher — daily orchestrator.
+
+Fetches releases from 3 sources, classifies via Opus, auto-implements bug fixes
+and enhancements, and notifies John of new features. Never processes the same
+release twice.
+"""
+from __future__ import annotations
+
+import warnings
+warnings.filterwarnings('ignore', category=DeprecationWarning, message=r'.*claude-(?:opus|sonnet)-4-20250514')
+
+import argparse
+import asyncio
+import json
+import os
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+HOME = Path.home()
+STATE_FILE = HOME / ".claude" / "anthropic_update_state.json"
+PERF_FILE = HOME / ".claude" / "projects" / "-Users-johncornelius" / "memory" / "agent_performance.json"
+BACKLOG_FILE = HOME / ".claude" / "anthropic_watcher_backlog.json"
+
+MAX_UPDATES_PER_RUN = 5
+AUTO_IMPLEMENT = False
+
+AGENT_CORE = HOME / "Projects" / "agent-core"
+if str(AGENT_CORE) not in sys.path:
+    sys.path.insert(0, str(AGENT_CORE))
+
+from core.vault import hydrate_env, get_secret  # noqa: E402
+hydrate_env()
+
+import sources
+import evaluator
+import notifier
+import model_bump
+
+
+def load_secrets() -> dict[str, str]:
+    """Return secrets dict from vault. Preserves legacy interface used in main_async."""
+    return {
+        "ANTHROPIC_CONSOLE_KEY": get_secret("ANTHROPIC_CONSOLE_KEY") or "",
+        "ANTHROPIC_API_KEY": "",
+    }
+
+
+def load_state() -> dict[str, Any]:
+    if not STATE_FILE.exists():
+        return {"last_check": None, "processed": {}}
+    try:
+        return json.loads(STATE_FILE.read_text())
+    except json.JSONDecodeError:
+        return {"last_check": None, "processed": {}}
+
+
+def save_state(state: dict[str, Any]):
+    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    STATE_FILE.write_text(json.dumps(state, indent=2))
+
+
+def append_backlog(entries: list[dict[str, Any]]):
+    if not entries:
+        return
+    existing: list[dict[str, Any]] = []
+    if BACKLOG_FILE.exists():
+        try:
+            existing = json.loads(BACKLOG_FILE.read_text())
+            if not isinstance(existing, list):
+                existing = []
+        except json.JSONDecodeError:
+            existing = []
+    existing.extend(entries)
+    BACKLOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    BACKLOG_FILE.write_text(json.dumps(existing, indent=2))
+
+
+def append_perf(entry: dict[str, Any]):
+    if not PERF_FILE.exists():
+        return
+    try:
+        text = PERF_FILE.read_text().rstrip()
+        if text.endswith("]"):
+            inner = text[:-1].rstrip()
+            if inner.endswith(","):
+                new = f"{inner}\n  {json.dumps(entry)}\n]"
+            elif inner.endswith("["):
+                new = f"{inner}\n  {json.dumps(entry)}\n]"
+            else:
+                new = f"{inner},\n  {json.dumps(entry)}\n]"
+            PERF_FILE.write_text(new)
+        else:
+            PERF_FILE.write_text(text + "\n" + json.dumps(entry) + "\n")
+    except Exception as e:
+        print(f"[perf] failed: {e}", file=sys.stderr)
+
+
+async def process_update(
+    source_key: str,
+    update: dict[str, Any],
+    api_key: str,
+    dry_run: bool,
+) -> dict[str, Any]:
+    print(f"\n[{source_key}] evaluating {update['id']} — {update['title'][:80]}")
+    print(f"  -> launching 3-agent parallel swarm (Analyst + Scanner + Guide) + Synthesis")
+    try:
+        plan = await evaluator.classify_async(update)
+    except Exception as e:
+        print(f"  classify failed: {e}")
+        return {"ok": False, "error": str(e), "changes": 0}
+
+    changes = plan.get("changes", [])
+    print(f"  -> {plan.get('summary', '(no summary)')}")
+    print(
+        f"  -> bug_fixes={len(plan.get('bug_fixes', []))} "
+        f"enhancements={len(plan.get('enhancements', []))} "
+        f"new_features={len(plan.get('new_features', []))} "
+        f"total_changes={len(changes)}"
+    )
+
+    applied = 0
+    notified = 0
+
+    for ch in changes:
+        print(f"     [{ch.get('type', '')}] {ch.get('title', '')}")
+
+    code_changes = [c for c in changes if c.get("type") in ("bug_fix", "enhancement")]
+    feature_changes = [c for c in changes if c.get("type") == "new_feature"]
+
+    if code_changes:
+        if AUTO_IMPLEMENT:
+            from implementer import generate_prd_and_swarm
+            try:
+                print(f"  -> PRD + ralph swarm for {len(code_changes)} code change(s)")
+                swarm_result = await generate_prd_and_swarm(update, plan, dry_run=dry_run)
+                print(f"       swarm result: ok={swarm_result.get('ok')} "
+                      f"prd={swarm_result.get('prd_path', '(n/a)')} "
+                      f"rc={swarm_result.get('ralph_returncode', 'n/a')}")
+                if swarm_result.get("ok") and not dry_run and code_changes:
+                    applied = len(code_changes)
+            except Exception as e:
+                print(f"       prd+swarm failed: {e}")
+        else:
+            print(f"  -> {len(code_changes)} code change(s) detected — auto-implement disabled, logged to backlog")
+            backlog_entries = []
+            detected_at = datetime.now().isoformat(timespec="seconds")
+            for ch in code_changes:
+                print(f"       - [{ch.get('type', '?')}] {ch.get('title', '')}")
+                backlog_entries.append({
+                    "detected_at": detected_at,
+                    "source": source_key,
+                    "release_id": update["id"],
+                    "release_title": update.get("title", ""),
+                    "release_url": update.get("url", ""),
+                    "release_version": update.get("version", ""),
+                    "type": ch.get("type", ""),
+                    "title": ch.get("title", ""),
+                    "description": ch.get("description", ""),
+                    "files": ch.get("files", []),
+                    "instructions": ch.get("instructions", ""),
+                    "status": "pending",
+                })
+            if not dry_run:
+                append_backlog(backlog_entries)
+
+    if dry_run:
+        return {
+            "ok": True,
+            "summary": plan.get("summary", ""),
+            "changes": len(changes),
+            "applied": 0,
+            "notified": 0,
+            "plan": plan,
+        }
+
+    for ch in feature_changes:
+        try:
+            await notifier.notify_new_feature(update, ch)
+            notified += 1
+        except Exception as e:
+            print(f"       notify failed: {e}")
+
+    return {
+        "ok": True,
+        "summary": plan.get("summary", ""),
+        "changes": len(changes),
+        "applied": applied,
+        "notified": notified,
+    }
+
+
+async def main_async(dry_run: bool):
+    env = load_secrets()
+    for _k in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_CONSOLE_KEY"):
+        os.environ.pop(_k, None)
+    api_key = ""
+
+    state = load_state()
+    processed = state.setdefault("processed", {})
+
+    print(f"== anthropic-update-watcher {datetime.now().isoformat(timespec='seconds')} "
+          f"{'(DRY RUN)' if dry_run else ''} ==")
+
+    print("\nChecking model aliases...")
+    bump_result = await model_bump.check_and_bump(dry_run=dry_run)
+    if bump_result.get("bumped"):
+        print(f"  -> bumped opus {bump_result['old']} → {bump_result['new']}")
+    elif bump_result.get("error"):
+        print(f"  -> model bump check failed: {bump_result['error']}")
+    else:
+        print(f"  -> opus up to date ({bump_result.get('new', '?')})")
+
+    print("\nFetching sources...")
+    all_releases = sources.fetch_all()
+    for src, rels in all_releases.items():
+        print(f"  {src}: {len(rels)} releases")
+
+    if not state.get("processed"):
+        print("\nFirst run detected — seeding state with current releases, no processing.")
+        for src, rels in all_releases.items():
+            processed[src] = [r["id"] for r in rels]
+        state["last_check"] = datetime.now().isoformat()
+        if not dry_run:
+            save_state(state)
+        print(f"Seeded {sum(len(v) for v in processed.values())} release IDs.")
+        return
+
+    new_updates: list[tuple[str, dict]] = []
+    for src, rels in all_releases.items():
+        seen = set(processed.get(src, []))
+        for r in rels:
+            if r["id"] not in seen:
+                new_updates.append((src, r))
+
+    print(f"\nNew updates to process: {len(new_updates)}")
+
+    if len(new_updates) > MAX_UPDATES_PER_RUN:
+        print(f"⚠ Capping from {len(new_updates)} to {MAX_UPDATES_PER_RUN} "
+              f"(runaway guard). Remainder processes on next run.")
+        new_updates = new_updates[:MAX_UPDATES_PER_RUN]
+
+    if not new_updates:
+        state["last_check"] = datetime.now().isoformat()
+        if not dry_run:
+            save_state(state)
+        return
+
+    total_applied = 0
+    total_notified = 0
+
+    for src, upd in new_updates:
+        if not dry_run:
+            processed.setdefault(src, []).append(upd["id"])
+            save_state(state)
+        try:
+            result = await process_update(src, upd, api_key, dry_run)
+            if result.get("ok") and not dry_run:
+                total_applied += result.get("applied", 0)
+                total_notified += result.get("notified", 0)
+                append_perf({
+                    "date": datetime.now().strftime("%Y-%m-%d"),
+                    "agent": "anthropic-update-watcher",
+                    "task": f"processed {src} {upd['id']}",
+                    "result": "pass",
+                    "notes": f"auto-applied {result.get('applied', 0)}, notified {result.get('notified', 0)}",
+                })
+            elif not dry_run:
+                append_perf({
+                    "date": datetime.now().strftime("%Y-%m-%d"),
+                    "agent": "anthropic-update-watcher",
+                    "task": f"processed {src} {upd['id']}",
+                    "result": "fail",
+                    "notes": f"classify/notify failed: {result.get('error', 'unknown')}",
+                })
+        except Exception as e:
+            print(f"  ERROR processing {src} {upd['id']}: {e}")
+
+    state["last_check"] = datetime.now().isoformat()
+    if not dry_run:
+        save_state(state)
+
+    print(f"\nDone. applied={total_applied} notified={total_notified}")
+
+
+def show_backlog():
+    if not BACKLOG_FILE.exists():
+        print("Backlog empty.")
+        return
+    try:
+        items = json.loads(BACKLOG_FILE.read_text())
+    except json.JSONDecodeError:
+        print(f"Backlog file corrupt: {BACKLOG_FILE}")
+        return
+    pending = [i for i in items if i.get("status") == "pending"]
+    if not pending:
+        print(f"Backlog empty. ({len(items)} total, all resolved)")
+        return
+    print(f"== anthropic-update-watcher backlog ({len(pending)} pending) ==\n")
+    for i, item in enumerate(pending, 1):
+        print(f"[{i}] {item.get('detected_at', '?')}  [{item.get('type', '?')}]")
+        print(f"    {item.get('release_version', '')} — {item.get('title', '(no title)')}")
+        desc = item.get("description", "").strip().replace("\n", " ")
+        if desc:
+            print(f"    {desc[:200]}")
+        if item.get("files"):
+            print(f"    files: {', '.join(item['files'][:5])}")
+        if item.get("release_url"):
+            print(f"    {item['release_url']}")
+        print()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry-run", action="store_true", help="fetch + classify only, no side effects")
+    ap.add_argument("--backlog", action="store_true", help="show pending bug_fix/enhancement backlog and exit")
+    args = ap.parse_args()
+    if args.backlog:
+        show_backlog()
+        return
+    asyncio.run(main_async(dry_run=args.dry_run))
+
+
+if __name__ == "__main__":
+    main()
