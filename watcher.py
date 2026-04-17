@@ -24,7 +24,7 @@ STATE_FILE = HOME / ".claude" / "anthropic_update_state.json"
 PERF_FILE = HOME / ".claude" / "projects" / "-Users-johncornelius" / "memory" / "agent_performance.json"
 BACKLOG_FILE = HOME / ".claude" / "anthropic_watcher_backlog.json"
 
-MAX_UPDATES_PER_RUN = 5
+MAX_UPDATES_PER_RUN = 25
 AUTO_IMPLEMENT = False
 
 AGENT_CORE = HOME / "Projects" / "agent-core"
@@ -166,29 +166,14 @@ async def process_update(
             if not dry_run:
                 append_backlog(backlog_entries)
 
-    if dry_run:
-        return {
-            "ok": True,
-            "summary": plan.get("summary", ""),
-            "changes": len(changes),
-            "applied": 0,
-            "notified": 0,
-            "plan": plan,
-        }
-
-    for ch in feature_changes:
-        try:
-            await notifier.notify_new_feature(update, ch)
-            notified += 1
-        except Exception as e:
-            print(f"       notify failed: {e}")
-
     return {
         "ok": True,
         "summary": plan.get("summary", ""),
         "changes": len(changes),
         "applied": applied,
-        "notified": notified,
+        "notified": 0,
+        "plan": plan,
+        "has_features": bool(feature_changes),
     }
 
 
@@ -249,7 +234,7 @@ async def main_async(dry_run: bool):
         return
 
     total_applied = 0
-    total_notified = 0
+    digest_items: list[dict[str, Any]] = []
 
     for src, upd in new_updates:
         if not dry_run:
@@ -257,16 +242,20 @@ async def main_async(dry_run: bool):
             save_state(state)
         try:
             result = await process_update(src, upd, api_key, dry_run)
-            if result.get("ok") and not dry_run:
+            if result.get("ok"):
                 total_applied += result.get("applied", 0)
-                total_notified += result.get("notified", 0)
-                append_perf({
-                    "date": datetime.now().strftime("%Y-%m-%d"),
-                    "agent": "anthropic-update-watcher",
-                    "task": f"processed {src} {upd['id']}",
-                    "result": "pass",
-                    "notes": f"auto-applied {result.get('applied', 0)}, notified {result.get('notified', 0)}",
-                })
+                plan = result.get("plan") or {}
+                total_changes = len(plan.get("changes", []))
+                if total_changes > 0:
+                    digest_items.append({"update": upd, "plan": plan})
+                if not dry_run:
+                    append_perf({
+                        "date": datetime.now().strftime("%Y-%m-%d"),
+                        "agent": "anthropic-update-watcher",
+                        "task": f"processed {src} {upd['id']}",
+                        "result": "pass",
+                        "notes": f"auto-applied {result.get('applied', 0)}, changes {total_changes}",
+                    })
             elif not dry_run:
                 append_perf({
                     "date": datetime.now().strftime("%Y-%m-%d"),
@@ -278,11 +267,21 @@ async def main_async(dry_run: bool):
         except Exception as e:
             print(f"  ERROR processing {src} {upd['id']}: {e}")
 
+    digest_status = "skipped (dry-run)"
+    if digest_items and not dry_run:
+        try:
+            ok, msg = await notifier.notify_digest(digest_items)
+            digest_status = f"ok={ok} {msg}"
+        except Exception as e:
+            digest_status = f"FAILED: {e}"
+    elif not digest_items:
+        digest_status = "no notable changes"
+
     state["last_check"] = datetime.now().isoformat()
     if not dry_run:
         save_state(state)
 
-    print(f"\nDone. applied={total_applied} notified={total_notified}")
+    print(f"\nDone. applied={total_applied} digest_releases={len(digest_items)} digest={digest_status}")
 
 
 def show_backlog():

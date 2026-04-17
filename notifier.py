@@ -66,42 +66,81 @@ async def notify_auto_applied(
     return await send_imessage(text)
 
 
-async def notify_new_feature(
-    update: dict[str, Any], change: dict[str, Any]
+async def notify_digest(
+    digest_items: list[dict[str, Any]],
 ) -> tuple[bool, str]:
-    pkg = update["source"].split("/")[-1]
-    brief = change.get("usage_for_john") or change.get("description", "")
-    short = brief.split(". ")[0][:180]
+    """Send ONE iMessage + ONE email summarizing all updates from this run.
 
-    text = (
-        f"[Anthropic Update] {pkg} {update['version']}\n"
-        f"New: {change['title']}\n"
-        f"How to use: {short}\n"
-        f"Full breakdown emailed to {EMAIL_TO}"
+    digest_items: list of {"update": {...}, "plan": {...}} — one per release that
+    had any new_features OR code changes worth surfacing.
+    """
+    if not digest_items:
+        return True, "nothing to notify"
+
+    highlights: list[str] = []
+    for item in digest_items:
+        upd = item["update"]
+        plan = item["plan"]
+        pkg = upd["source"].split("/")[-1]
+        nf = len(plan.get("new_features", []))
+        bf = len(plan.get("bug_fixes", []))
+        en = len(plan.get("enhancements", []))
+        tag_bits = []
+        if nf:
+            tag_bits.append(f"{nf} new")
+        if bf:
+            tag_bits.append(f"{bf} fix")
+        if en:
+            tag_bits.append(f"{en} enh")
+        tag = f" ({', '.join(tag_bits)})" if tag_bits else ""
+        highlights.append(f"• {pkg} {upd.get('version', upd.get('id', ''))[:40]}{tag}")
+
+    n = len(digest_items)
+    header = f"[Anthropic Updates] {n} release{'s' if n != 1 else ''}"
+    im_body = "\n".join([header] + highlights[:10])
+    if len(highlights) > 10:
+        im_body += f"\n…+{len(highlights) - 10} more (see email)"
+    im_body += f"\nDetails: {EMAIL_TO}"
+    im_ok, im_msg = await send_imessage(im_body)
+
+    subject = f"Anthropic Updates — {n} release{'s' if n != 1 else ''} ({datetime_stamp()})"
+    sections = []
+    for item in digest_items:
+        upd = item["update"]
+        plan = item["plan"]
+        pkg = upd["source"].split("/")[-1]
+        sect = [
+            f"=== {pkg} {upd.get('version', upd.get('id', ''))} ===",
+            upd.get("url", ""),
+            "",
+            plan.get("summary", ""),
+            "",
+        ]
+        for kind in ("new_features", "enhancements", "bug_fixes"):
+            items = plan.get(kind, [])
+            if not items:
+                continue
+            sect.append(f"-- {kind.replace('_', ' ').upper()} ({len(items)}) --")
+            for ch in items:
+                title = ch.get("title", "")
+                desc = (ch.get("description", "") or "").strip().replace("\n", " ")
+                sect.append(f"• {title}")
+                if desc:
+                    sect.append(f"    {desc[:240]}")
+                usage = (ch.get("usage_for_john", "") or "").strip().replace("\n", " ")
+                if usage and kind == "new_features":
+                    sect.append(f"    How to use: {usage[:240]}")
+            sect.append("")
+        sections.append("\n".join(sect))
+
+    body = (
+        f"Anthropic update digest — {n} release{'s' if n != 1 else ''} processed.\n\n"
+        + "\n\n".join(sections)
     )
-    im_ok, im_msg = await send_imessage(text)
-
-    subject = f"Anthropic Update: {pkg} {update['version']} — New Features"
-    body = f"""New feature in {update['source']} {update['version']}
-{update['url']}
-
-== {change['title']} ==
-
-What it is:
-{change.get('description', '')}
-
-How you can use it in agent-core / your stack:
-{change.get('usage_for_john', '')}
-
-Which of your existing tools could benefit:
-{chr(10).join('- ' + f for f in (change.get('files') or []))}
-
-Upgrade / config steps:
-{change.get('instructions', '(none specified)')}
-
---
-Release notes:
-{update['body'][:3000]}
-"""
     em_ok, em_msg = await send_email(subject, body)
     return (im_ok and em_ok, f"imessage={im_msg}; email={em_msg}")
+
+
+def datetime_stamp() -> str:
+    from datetime import datetime
+    return datetime.now().strftime("%Y-%m-%d")
