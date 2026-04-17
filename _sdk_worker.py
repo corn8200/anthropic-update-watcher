@@ -65,7 +65,7 @@ async def main() -> int:
         return 1
 
     try:
-        from claude_agent_sdk import query, ClaudeAgentOptions
+        from core.mac_sdk import query, ClaudeAgentOptions
         from core.thinking import HEAVY, STANDARD, LIGHT, ADAPTIVE, OFF
     except Exception as e:
         print(f"_sdk_worker: import failed: {e}", file=sys.stderr)
@@ -87,7 +87,7 @@ async def main() -> int:
     empty_mcp = str(Path(__file__).resolve().parent / "mcp-empty.json")
 
     opts_kwargs: dict = {
-        "model": "opus",
+        "model": "sonnet",
         "cli_path": "/opt/homebrew/bin/claude",
         "permission_mode": "bypassPermissions",
         "max_turns": int(job.get("max_turns", 5)),
