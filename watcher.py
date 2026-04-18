@@ -24,7 +24,7 @@ STATE_FILE = HOME / ".claude" / "anthropic_update_state.json"
 PERF_FILE = HOME / ".claude" / "projects" / "-Users-johncornelius" / "memory" / "agent_performance.json"
 BACKLOG_FILE = HOME / ".claude" / "anthropic_watcher_backlog.json"
 
-MAX_UPDATES_PER_RUN = 25
+MAX_UPDATES_PER_RUN = 10  # 10 x 4 SDK calls/release = 40, keeps us under core.mac_sdk 50/hr ceiling
 AUTO_IMPLEMENT = False
 
 AGENT_CORE = HOME / "Projects" / "agent-core"
