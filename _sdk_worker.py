@@ -86,9 +86,11 @@ async def main() -> int:
 
     empty_mcp = str(Path(__file__).resolve().parent / "mcp-empty.json")
 
+    import shutil as _shutil
+    _cli = os.environ.get("CLAUDE_CLI_PATH") or _shutil.which("claude") or "/opt/homebrew/bin/claude"
     opts_kwargs: dict = {
         "model": "sonnet",
-        "cli_path": "/opt/homebrew/bin/claude",
+        "cli_path": _cli,
         "permission_mode": "bypassPermissions",
         "max_turns": int(job.get("max_turns", 5)),
         "thinking": thinking,

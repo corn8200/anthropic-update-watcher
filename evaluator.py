@@ -158,7 +158,8 @@ Output STRICT JSON only, no prose:
 
 _THIS_DIR = Path(__file__).resolve().parent
 _WORKER_SCRIPT = _THIS_DIR / "_sdk_worker.py"
-_WORKER_PYTHON = _THIS_DIR / ".venv" / "bin" / "python"
+_venv_python = _THIS_DIR / ".venv" / "bin" / "python"
+_WORKER_PYTHON = _venv_python if _venv_python.exists() else Path(sys.executable)
 
 
 async def _run_opus(prompt: str, system: str) -> str:
