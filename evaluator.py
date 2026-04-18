@@ -109,7 +109,7 @@ Output STRICT JSON only, no prose:
       "feature_title": "short name",
       "what_it_is": "1-2 sentence plain description",
       "usage_guide": "multi-paragraph prose + a fenced python code block showing real agent-core-style usage",
-      "relevant_to": ["agent-core", "morning-brief", "handler", "swarm", ...]
+      "relevant_to": ["agent-core", "home-ops", "handler", "swarm", ...]
     }
   ]
 }
@@ -250,7 +250,7 @@ async def classify_async(update: dict[str, Any]) -> dict[str, Any]:
         + "\n\nIdentify affected files per change. Use absolute paths. "
         + "Files live under /Users/johncornelius/Projects/agent-core and home_ops/ "
         + "(core/tools.py, core/agents.py, core/hooks.py, core/thinking.py, "
-        + "briefs/morning_brief.py, handler/monitor.py, swarm/engine.py, home_ops/*.py, "
+        + "home_ops/engine.py, handler/monitor.py, swarm/engine.py, home_ops/*.py, "
         + "requirements.txt, pyproject.toml). "
         + "Return STRICT JSON with this shape and no prose:\n"
         + '{"impacts": [{"change_title": "...", "affected_files": [], '
