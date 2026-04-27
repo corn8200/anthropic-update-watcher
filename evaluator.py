@@ -191,6 +191,13 @@ async def _run_opus(prompt: str, system: str) -> str:
             stderr=asyncio.subprocess.PIPE,
         )
         out, err = await proc.communicate()
+        if proc.returncode == 2:
+            # Worker hit the 50/hr SDK ceiling. Propagate as SDKQuotaExceeded
+            # so watcher.main_async defers (does NOT mark item processed).
+            from core.mac_sdk import SDKQuotaExceeded
+            raise SDKQuotaExceeded(
+                (err.decode(errors="replace")[-400:] or "hourly cap reached").strip()
+            )
         if proc.returncode != 0:
             debug_dir = Path("/tmp/anthropic-update-watcher-debug")
             debug_dir.mkdir(exist_ok=True)

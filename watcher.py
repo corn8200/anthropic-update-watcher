@@ -15,7 +15,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +26,14 @@ BACKLOG_FILE = HOME / ".claude" / "anthropic_watcher_backlog.json"
 
 MAX_UPDATES_PER_RUN = 10  # 10 x 4 SDK calls/release = 40, keeps us under core.mac_sdk 50/hr ceiling
 AUTO_IMPLEMENT = False
+# Minimum headroom required before attempting an item. One item = 4 SDK calls
+# (3 swarm agents + 1 synthesis) but those fan out IN PARALLEL, and other Mac
+# LaunchAgents (handler-agent, watch-commander, herald) share the same
+# /tmp/mac-sdk-calls.json budget. Bumped from 4 → 6 (#793, 2026-04-27) so a
+# concurrent agent burning 1-2 calls between pre-check and fan-out can't push
+# us over the cap mid-item. Item-level quota safety is the SDKQuotaExceeded
+# subprocess-propagation path (worker rc=2); this just reduces noise.
+QUOTA_HEADROOM_MIN = 6
 
 AGENT_CORE = HOME / "Projects" / "agent-core"
 if str(AGENT_CORE) not in sys.path:
@@ -34,10 +42,35 @@ if str(AGENT_CORE) not in sys.path:
 from core.vault import hydrate_env, get_secret  # noqa: E402
 hydrate_env()
 
+# Import quota primitives so we can pre-check headroom without a dummy SDK call
+from core.mac_sdk import SDKQuotaExceeded, HOURLY_CAP, CALL_LOG, HOURLY_WINDOW  # noqa: E402
+
 import sources
 import evaluator
 import notifier
 import model_bump
+
+
+def _hourly_calls_remaining() -> int:
+    """Return remaining SDK call budget for the current hour window."""
+    try:
+        raw = CALL_LOG.read_text()
+        entries = json.loads(raw)
+        if not isinstance(entries, list):
+            return HOURLY_CAP
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return HOURLY_CAP
+
+    now = datetime.now(timezone.utc).timestamp()
+    window_count = 0
+    for e in entries:
+        try:
+            ts = datetime.fromisoformat(e["ts"]).timestamp()
+            if now - ts < HOURLY_WINDOW:
+                window_count += 1
+        except (KeyError, TypeError, ValueError):
+            pass
+    return max(0, HOURLY_CAP - window_count)
 
 
 def load_secrets() -> dict[str, str]:
@@ -108,6 +141,9 @@ async def process_update(
     print(f"  -> launching 3-agent parallel swarm (Analyst + Scanner + Guide) + Synthesis")
     try:
         plan = await evaluator.classify_async(update)
+    except SDKQuotaExceeded:
+        # Re-raise so the caller can defer (not fail) this item
+        raise
     except Exception as e:
         print(f"  classify failed: {e}")
         return {"ok": False, "error": str(e), "changes": 0}
@@ -235,14 +271,25 @@ async def main_async(dry_run: bool):
 
     total_applied = 0
     digest_items: list[dict[str, Any]] = []
+    deferred = 0
 
     for src, upd in new_updates:
-        if not dry_run:
-            processed.setdefault(src, []).append(upd["id"])
-            save_state(state)
+        # Quota pre-check: bail out early if we don't have headroom for one item.
+        # Remaining items stay unprocessed and will be picked up next run.
+        remaining = _hourly_calls_remaining()
+        if remaining < QUOTA_HEADROOM_MIN:
+            print(f"  [quota] {remaining} calls remain this hour (need {QUOTA_HEADROOM_MIN}) "
+                  f"— deferring {src} {upd['id']} and remainder to next run")
+            deferred += len(new_updates) - new_updates.index((src, upd))
+            break
+
         try:
             result = await process_update(src, upd, api_key, dry_run)
             if result.get("ok"):
+                # Mark processed only after confirmed success
+                if not dry_run:
+                    processed.setdefault(src, []).append(upd["id"])
+                    save_state(state)
                 total_applied += result.get("applied", 0)
                 plan = result.get("plan") or {}
                 total_changes = len(plan.get("changes", []))
@@ -257,6 +304,9 @@ async def main_async(dry_run: bool):
                         "notes": f"auto-applied {result.get('applied', 0)}, changes {total_changes}",
                     })
             elif not dry_run:
+                # Real (non-quota) failure — mark processed to prevent infinite retry
+                processed.setdefault(src, []).append(upd["id"])
+                save_state(state)
                 append_perf({
                     "date": datetime.now().strftime("%Y-%m-%d"),
                     "agent": "anthropic-update-watcher",
@@ -264,8 +314,26 @@ async def main_async(dry_run: bool):
                     "result": "fail",
                     "notes": f"classify/notify failed: {result.get('error', 'unknown')}",
                 })
+        except SDKQuotaExceeded as e:
+            # Quota hit mid-item — do NOT mark processed; defer this and remainder
+            remaining_items = new_updates[new_updates.index((src, upd)):]
+            deferred = len(remaining_items)
+            print(f"  [quota] SDKQuotaExceeded — deferring {src} {upd['id']} "
+                  f"and {deferred - 1} more to next run ({e})")
+            break
         except Exception as e:
             print(f"  ERROR processing {src} {upd['id']}: {e}")
+            # Mark processed to avoid retrying persistent errors indefinitely
+            if not dry_run:
+                processed.setdefault(src, []).append(upd["id"])
+                save_state(state)
+                append_perf({
+                    "date": datetime.now().strftime("%Y-%m-%d"),
+                    "agent": "anthropic-update-watcher",
+                    "task": f"processed {src} {upd['id']}",
+                    "result": "fail",
+                    "notes": f"unhandled exception: {e}",
+                })
 
     digest_status = "skipped (dry-run)"
     if digest_items and not dry_run:
@@ -281,7 +349,9 @@ async def main_async(dry_run: bool):
     if not dry_run:
         save_state(state)
 
-    print(f"\nDone. applied={total_applied} digest_releases={len(digest_items)} digest={digest_status}")
+    deferred_note = f" deferred={deferred}" if deferred else ""
+    print(f"\nDone. applied={total_applied} digest_releases={len(digest_items)} "
+          f"digest={digest_status}{deferred_note}")
 
 
 def show_backlog():

@@ -21,7 +21,8 @@ Job schema (file or stdin):
 }
 
 Output: the assistant's final text (or last result message), no JSON wrapper.
-Exit code 0 on success, 1 on error (error written to stderr).
+Exit code 0 on success, 2 on hourly-quota-exhausted (SDKQuotaExceeded),
+1 on any other error. All errors written to stderr.
 """
 from __future__ import annotations
 
@@ -114,6 +115,14 @@ async def main() -> int:
         except Exception as e:
             print(f"_sdk_worker: hooks import failed: {e}", file=sys.stderr)
 
+    # Resolve SDKQuotaExceeded ahead of the generic handler so we can exit 2
+    # (sentinel for parent: defer-not-fail). Imported here, not at top, so an
+    # import-time crash in mac_sdk above is still reported as rc=1 (real error).
+    try:
+        from core.mac_sdk import SDKQuotaExceeded
+    except Exception:
+        SDKQuotaExceeded = ()  # type: ignore[assignment]
+
     transcript = ""
     try:
         async for msg in query(
@@ -126,6 +135,9 @@ async def main() -> int:
                         transcript += block.text
             if hasattr(msg, "result") and msg.result:
                 transcript = msg.result
+    except SDKQuotaExceeded as e:
+        print(f"[QUOTA] SDKQuotaExceeded: {e}", file=sys.stderr)
+        return 2
     except Exception as e:
         import traceback
         print(f"_sdk_worker: SDK error: {type(e).__name__}: {e}", file=sys.stderr)

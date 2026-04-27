@@ -152,6 +152,11 @@ async def _run_prd_writer(prompt: str) -> str:
             os.unlink(job_path)
         except OSError:
             pass
+    if proc.returncode == 2:
+        from core.mac_sdk import SDKQuotaExceeded
+        raise SDKQuotaExceeded(
+            (err.decode(errors="replace")[-400:] or "hourly cap reached").strip()
+        )
     if proc.returncode != 0:
         debug_dir = Path("/tmp/anthropic-update-watcher-debug")
         debug_dir.mkdir(exist_ok=True)
@@ -417,6 +422,10 @@ async def _run_sdk_agent(prompt: str, cwd: Path) -> tuple[bool, str]:
             os.unlink(job_path)
         except OSError:
             pass
+    if proc.returncode == 2:
+        # Hourly cap. Caller decides whether to defer or fail; tuple form
+        # prefixed with QUOTA: so log scanners can recognize the class.
+        return False, f"QUOTA: hourly cap reached: {err.decode(errors='replace')[-400:]}"
     if proc.returncode != 0:
         return False, f"sdk worker rc={proc.returncode}: {err.decode()[-400:]}"
     return True, out.decode()
