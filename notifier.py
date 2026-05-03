@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import os
 import shlex
 import subprocess
 import sys
@@ -13,9 +15,13 @@ AGENT_CORE = HOME / "Projects" / "agent-core"
 if str(AGENT_CORE) not in sys.path:
     sys.path.insert(0, str(AGENT_CORE))
 
+log = logging.getLogger(__name__)
+
 IMESSAGE_BUDDY = "corn82@icloud.com"
 EMAIL_TO = "corn82@icloud.com"
 VPS_MAILQUEUE = "/srv/apps/sentry-mailqueue"
+MAILHUB_URL = os.environ.get("MAILHUB_URL", "http://100.118.21.64:8080/cp/mail")
+USE_MAILHUB = os.environ.get("USE_MAILHUB", "1") == "1"
 
 
 async def send_imessage(text: str) -> tuple[bool, str]:
@@ -46,8 +52,34 @@ def _send_email_blocking(subject: str, body: str) -> tuple[bool, str]:
     return True, "email queued + sent"
 
 
-async def send_email(subject: str, body: str) -> tuple[bool, str]:
+async def _legacy_send_email(subject: str, body: str) -> tuple[bool, str]:
     return await asyncio.to_thread(_send_email_blocking, subject, body)
+
+
+async def send_email(subject: str, body: str) -> tuple[bool, str]:
+    if USE_MAILHUB:
+        try:
+            from core.mailhub_client import MailhubClient
+            from core.vault import get_secret
+            token = get_secret("MAILHUB_TOKEN_ANTHROPIC_UPDATE_WATCHER")
+            client = MailhubClient(
+                sender_app="anthropic-update-watcher",
+                base_url=MAILHUB_URL,
+                api_token=token,
+            )
+            result = await client.send(
+                to=EMAIL_TO,
+                subject=subject,
+                body=body,
+                from_addr="notify@jcornelius.net",
+                category="digest",
+            )
+            send_id = result.get("send_id") or result.get("id")
+            return True, f"mailhub send_id={send_id}"
+        except Exception as e:
+            log.error("mailhub send failed, falling back to legacy: %s", e)
+            print(f"[notifier] mailhub send failed, falling back: {e}", file=sys.stderr)
+    return await _legacy_send_email(subject, body)
 
 
 async def notify_auto_applied(
