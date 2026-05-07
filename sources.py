@@ -1,4 +1,4 @@
-"""Fetchers for Anthropic/Claude release sources.
+"""Fetchers for Anthropic/Claude/Codex release sources.
 
 Each fetcher returns a list of dicts:
     {"source": str, "id": str, "version": str, "title": str, "body": str, "url": str, "published": str}
@@ -57,6 +57,10 @@ def fetch_sdk_python() -> list[dict[str, Any]]:
 
 def fetch_claude_code() -> list[dict[str, Any]]:
     return _gh_releases("anthropics/claude-code")
+
+
+def fetch_codex_cli() -> list[dict[str, Any]]:
+    return _gh_releases("openai/codex")
 
 
 def fetch_api_changelog() -> list[dict[str, Any]]:
@@ -199,8 +203,9 @@ def fetch_web_coverage() -> list[dict[str, Any]]:
 
 def fetch_all() -> dict[str, list[dict[str, Any]]]:
     fetchers = {
-        "anthropic-sdk-python": fetch_sdk_python,
+        "codex-cli": fetch_codex_cli,
         "claude-code": fetch_claude_code,
+        "anthropic-sdk-python": fetch_sdk_python,
         "api-changelog": fetch_api_changelog,
         "anthropic-news": fetch_anthropic_news,
         "web-coverage": fetch_web_coverage,

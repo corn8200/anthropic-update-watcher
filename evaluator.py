@@ -60,7 +60,7 @@ def build_codebase_context() -> str:
     return "\n\n".join(parts)
 
 
-ANALYST_SYSTEM = """You are the Release Analyst in a 3-agent swarm evaluating an Anthropic/Claude release.
+ANALYST_SYSTEM = """You are the Release Analyst in a 3-agent swarm evaluating an Anthropic/Claude/Codex release.
 
 Your job: read the release notes and classify EVERY meaningful change into exactly one bucket:
 - bug_fix: something was broken and is now fixed
@@ -90,15 +90,17 @@ Your job: identify affected files for each change in the release.
 Return STRICT JSON only. No prose.
 """
 
-GUIDE_SYSTEM = """You are the Usage Guide Writer in a 3-agent swarm evaluating an Anthropic/Claude release.
+GUIDE_SYSTEM = """You are the Usage Guide Writer in a 3-agent swarm evaluating an Anthropic/Claude/Codex release.
 
 Your job: for every NEW FEATURE in the release, write a concrete, copy-pasteable
-"how John can use this" section. Match his agent-core patterns exactly:
+"how John can use this" section. Match his local agent stack exactly:
 - claude_agent_sdk query() as async generator
 - ClaudeAgentOptions with hooks=AGENT_HOOKS, effort="max", thinking=HEAVY/STANDARD/LIGHT
 - permission_mode="bypassPermissions" for automated agents
 - send_message() from core.message_bus for outbound, send_imessage_reliable for text
 - model="opus" everywhere
+- Codex CLI configuration lives in ~/.codex/config.toml on Mac and VPS
+- Codex version drift is checked by ~/bin/codex-check and VPS /usr/local/bin/codex
 
 If the release has no new_features, return an empty list.
 
@@ -117,7 +119,7 @@ Output STRICT JSON only, no prose:
 
 SYNTHESIS_SYSTEM = """You are the Synthesis agent. You merge three parallel findings
 (Release Analyst, Codebase Scanner, Usage Guide Writer) into a single structured plan
-for John's anthropic-update-watcher.
+for John's agent-toolchain update watcher.
 
 Rules:
 - Preserve every change from the Analyst.
@@ -130,7 +132,7 @@ Rules:
 
 Output STRICT JSON only, no prose:
 {
-  "package": "claude-code|anthropic-sdk-python|docs",
+  "package": "claude-code|anthropic-sdk-python|codex-cli|docs",
   "version": "x.y.z",
   "summary": "one-line description",
   "bug_fixes": [

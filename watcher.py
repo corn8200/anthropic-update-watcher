@@ -1,6 +1,6 @@
-"""Anthropic Update Watcher — daily orchestrator.
+"""Agent Toolchain Update Watcher — daily orchestrator.
 
-Fetches releases from 3 sources, classifies via Opus, auto-implements bug fixes
+Fetches Anthropic/Claude/Codex releases, classifies via Opus, auto-implements bug fixes
 and enhancements, and notifies John of new features. Never processes the same
 release twice.
 """
@@ -222,7 +222,7 @@ async def main_async(dry_run: bool):
     state = load_state()
     processed = state.setdefault("processed", {})
 
-    print(f"== anthropic-update-watcher {datetime.now().isoformat(timespec='seconds')} "
+    print(f"== agent-toolchain-update-watcher {datetime.now().isoformat(timespec='seconds')} "
           f"{'(DRY RUN)' if dry_run else ''} ==")
 
     print("\nChecking model aliases...")
