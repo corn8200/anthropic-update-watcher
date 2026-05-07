@@ -128,14 +128,14 @@ async def notify_digest(
         highlights.append(f"• {pkg} {upd.get('version', upd.get('id', ''))[:40]}{tag}")
 
     n = len(digest_items)
-    header = f"[Agent Tool Updates] {n} release{'s' if n != 1 else ''}"
+    header = f"[Anthropic Updates] {n} release{'s' if n != 1 else ''}"
     im_body = "\n".join([header] + highlights[:10])
     if len(highlights) > 10:
         im_body += f"\n…+{len(highlights) - 10} more (see email)"
     im_body += f"\nDetails: {EMAIL_TO}"
     im_ok, im_msg = await send_imessage(im_body)
 
-    subject = f"Agent Tool Updates — {n} release{'s' if n != 1 else ''} ({datetime_stamp()})"
+    subject = f"Anthropic Updates — {n} release{'s' if n != 1 else ''} ({datetime_stamp()})"
     sections = []
     for item in digest_items:
         upd = item["update"]
@@ -166,7 +166,7 @@ async def notify_digest(
         sections.append("\n".join(sect))
 
     body = (
-        f"Agent tool update digest — {n} release{'s' if n != 1 else ''} processed.\n\n"
+        f"Anthropic update digest — {n} release{'s' if n != 1 else ''} processed.\n\n"
         + "\n\n".join(sections)
     )
     em_ok, em_msg = await send_email(subject, body)

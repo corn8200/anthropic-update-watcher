@@ -1,13 +1,12 @@
-# Agent Toolchain Update Watcher
+# Anthropic Update Watcher
 
-Daily automation that watches Anthropic/Claude/Codex releases, classifies them against John's codebase, auto-implements bug fixes + enhancements via Claude Agent SDK, and notifies on new features.
+Daily automation that watches Anthropic/Claude releases, classifies them against John's codebase, auto-implements bug fixes + enhancements via Claude Agent SDK, and notifies on new features.
 
-Built 2026-04-14. Repaired/extended 2026-05-07. Runs 9:00 AM daily via `com.john.anthropic-update-watcher` LaunchAgent.
+Built 2026-04-14. Runs 9:00 AM daily via `com.john.anthropic-update-watcher` LaunchAgent.
 
 ## Sources
 - `anthropics/anthropic-sdk-python` — GitHub releases API
 - `anthropics/claude-code` — GitHub releases API
-- `openai/codex` — GitHub releases API
 - `https://docs.anthropic.com/en/release-notes/overview` — scraped changelog
 
 ## State
@@ -16,7 +15,7 @@ Built 2026-04-14. Repaired/extended 2026-05-07. Runs 9:00 AM daily via `com.john
 ## Layout
 ```
 watcher.py       orchestrator (reads state, fans out to sources, evaluator, implementer, notifier)
-sources.py       fetchers for Anthropic/Claude/Codex sources
+sources.py       fetchers for 3 sources
 evaluator.py     Opus classifier: bug_fix / enhancement / new_feature
 implementer.py   SDK agent that creates branch + applies changes + commits
 notifier.py      iMessage via send_imessage_reliable + email via sentry-mailqueue
