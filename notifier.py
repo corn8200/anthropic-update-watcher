@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import asyncio
-import logging
 import os
-import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -15,13 +13,12 @@ AGENT_CORE = HOME / "Projects" / "agent-core"
 if str(AGENT_CORE) not in sys.path:
     sys.path.insert(0, str(AGENT_CORE))
 
-log = logging.getLogger(__name__)
-
 IMESSAGE_BUDDY = "corn82@icloud.com"
 EMAIL_TO = "corn82@icloud.com"
-VPS_MAILQUEUE = "/srv/apps/sentry-mailqueue"
-MAILHUB_URL = os.environ.get("MAILHUB_URL", "http://100.118.21.64:8080/cp/mail")
-USE_MAILHUB = os.environ.get("USE_MAILHUB", "1") == "1"
+SEND_EMAIL_SCRIPT = (
+    HOME / "claude-config" / "skills" / "communication" / "scripts" / "send-email.py"
+)
+OP_TOKEN_FILE = HOME / ".config" / "op-service-account-token"
 
 
 async def send_imessage(text: str) -> tuple[bool, str]:
@@ -30,56 +27,52 @@ async def send_imessage(text: str) -> tuple[bool, str]:
 
 
 def _send_email_blocking(subject: str, body: str) -> tuple[bool, str]:
-    queue_cmd = (
-        f"cd {VPS_MAILQUEUE} && .venv/bin/python queue_cli.py "
-        f"--to {shlex.quote(EMAIL_TO)} "
-        f"--subject {shlex.quote(subject)} "
-        f"--body {shlex.quote(body)}"
-    )
-    send_cmd = f"cd {VPS_MAILQUEUE} && .venv/bin/python queue_cli.py --send-now"
+    env = os.environ.copy()
+    env["COMMS_EMAIL_DIRECT"] = "1"
+    try:
+        token = OP_TOKEN_FILE.read_text().strip()
+    except OSError:
+        token = ""
+    if token:
+        env["OP_SERVICE_ACCOUNT_TOKEN"] = token
 
-    for cmd in (queue_cmd, send_cmd):
-        try:
-            r = subprocess.run(
-                ["ssh", "vps", cmd], capture_output=True, text=True, timeout=120
-            )
-        except subprocess.TimeoutExpired:
-            return False, "ssh timeout"
-        except Exception as e:
-            return False, f"ssh error: {e}"
-        if r.returncode != 0:
-            return False, f"ssh failed: {r.stderr.strip() or r.stdout.strip()}"
-    return True, "email queued + sent"
+    try:
+        r = subprocess.run(
+            [
+                str(SEND_EMAIL_SCRIPT),
+                "--from", "notify",
+                "--to", "me",
+                "--subject", subject,
+                "--body", body,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=env,
+        )
+    except subprocess.TimeoutExpired:
+        return False, "send-email.py timeout"
+    except Exception as e:
+        return False, f"send-email.py error: {e}"
+
+    stderr = r.stderr.strip()
+    last_stderr = stderr.splitlines()[-1] if stderr else ""
+    if r.returncode == 0:
+        msg_id = _message_id_from_stdout(r.stdout)
+        return True, f"send-email.py ok id={msg_id}" if msg_id else "send-email.py ok"
+    return False, last_stderr or f"send-email.py failed rc={r.returncode}"
 
 
-async def _legacy_send_email(subject: str, body: str) -> tuple[bool, str]:
-    return await asyncio.to_thread(_send_email_blocking, subject, body)
+def _message_id_from_stdout(stdout: str) -> str | None:
+    for line in reversed(stdout.splitlines()):
+        marker = "(id="
+        if marker in line:
+            return line.rsplit(marker, 1)[1].rstrip(")").strip()
+    return None
 
 
 async def send_email(subject: str, body: str) -> tuple[bool, str]:
-    if USE_MAILHUB:
-        try:
-            from core.mailhub_client import MailhubClient
-            from core.vault import get_secret
-            token = get_secret("MAILHUB_TOKEN_ANTHROPIC_UPDATE_WATCHER")
-            client = MailhubClient(
-                sender_app="anthropic-update-watcher",
-                base_url=MAILHUB_URL,
-                api_token=token,
-            )
-            result = await client.send(
-                to=EMAIL_TO,
-                subject=subject,
-                body=body,
-                from_addr="notify@jcornelius.net",
-                category="digest",
-            )
-            send_id = result.get("send_id") or result.get("id")
-            return True, f"mailhub send_id={send_id}"
-        except Exception as e:
-            log.error("mailhub send failed, falling back to legacy: %s", e)
-            print(f"[notifier] mailhub send failed, falling back: {e}", file=sys.stderr)
-    return await _legacy_send_email(subject, body)
+    return await asyncio.to_thread(_send_email_blocking, subject, body)
 
 
 async def notify_auto_applied(
