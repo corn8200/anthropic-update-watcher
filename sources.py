@@ -1,4 +1,4 @@
-"""Fetchers for Anthropic/Claude release sources.
+"""Fetchers for Anthropic/Claude and OpenAI release sources.
 
 Each fetcher returns a list of dicts:
     {"source": str, "id": str, "version": str, "title": str, "body": str, "url": str, "published": str}
@@ -59,13 +59,8 @@ def fetch_claude_code() -> list[dict[str, Any]]:
     return _gh_releases("anthropics/claude-code")
 
 
-def fetch_api_changelog() -> list[dict[str, Any]]:
-    """Scrape https://docs.anthropic.com/en/release-notes/overview.
-
-    The page is a list of dated entries. We extract H2/H3 date-like headings and
-    the content under each until the next heading. ID = the date string.
-    """
-    url = "https://docs.anthropic.com/en/release-notes/overview"
+def _dated_heading_changelog(url: str, source_key: str) -> list[dict[str, Any]]:
+    """Scrape a docs changelog with date-like H1/H2/H3 headings."""
     try:
         r = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=TIMEOUT)
         r.raise_for_status()
@@ -104,7 +99,7 @@ def fetch_api_changelog() -> list[dict[str, Any]]:
 
         entries.append(
             {
-                "source": "api-changelog",
+                "source": source_key,
                 "id": iso,
                 "version": iso,
                 "title": text,
@@ -122,6 +117,34 @@ def fetch_api_changelog() -> list[dict[str, Any]]:
         seen.add(e["id"])
         deduped.append(e)
     return deduped
+
+
+def fetch_api_changelog() -> list[dict[str, Any]]:
+    """Scrape https://docs.anthropic.com/en/release-notes/overview.
+
+    The page is a list of dated entries. We extract H2/H3 date-like headings and
+    the content under each until the next heading. ID = the date string.
+    """
+    return _dated_heading_changelog(
+        "https://docs.anthropic.com/en/release-notes/overview",
+        "api-changelog",
+    )
+
+
+def fetch_sdk_openai_python() -> list[dict[str, Any]]:
+    return _gh_releases("openai/openai-python")
+
+
+def fetch_sdk_openai_node() -> list[dict[str, Any]]:
+    return _gh_releases("openai/openai-node")
+
+
+def fetch_openai_changelog() -> list[dict[str, Any]]:
+    """Scrape https://platform.openai.com/docs/changelog."""
+    return _dated_heading_changelog(
+        "https://platform.openai.com/docs/changelog",
+        "openai-changelog",
+    )
 
 
 def _fetch_google_news(query: str, source_key: str, max_age_days: int = 3) -> list[dict[str, Any]]:
@@ -197,6 +220,11 @@ def fetch_web_coverage() -> list[dict[str, Any]]:
     return _fetch_google_news("Claude Code Anthropic new features", "web-coverage")
 
 
+def fetch_openai_news() -> list[dict[str, Any]]:
+    """Google News RSS: official OpenAI announcements and release coverage."""
+    return _fetch_google_news("OpenAI announcement site:openai.com OR OpenAI release", "openai-news")
+
+
 def fetch_all() -> dict[str, list[dict[str, Any]]]:
     fetchers = {
         "anthropic-sdk-python": fetch_sdk_python,
@@ -204,6 +232,10 @@ def fetch_all() -> dict[str, list[dict[str, Any]]]:
         "api-changelog": fetch_api_changelog,
         "anthropic-news": fetch_anthropic_news,
         "web-coverage": fetch_web_coverage,
+        "openai-sdk-python": fetch_sdk_openai_python,
+        "openai-sdk-node": fetch_sdk_openai_node,
+        "openai-changelog": fetch_openai_changelog,
+        "openai-news": fetch_openai_news,
     }
     out: dict[str, list[dict[str, Any]]] = {}
     for name, fn in fetchers.items():

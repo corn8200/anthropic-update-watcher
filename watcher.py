@@ -1,6 +1,6 @@
-"""Anthropic Update Watcher — daily orchestrator.
+"""AI platform update watcher — daily orchestrator.
 
-Fetches releases from 3 sources, classifies via Opus, auto-implements bug fixes
+Fetches Anthropic/Claude/OpenAI releases, classifies via Opus, auto-implements bug fixes
 and enhancements, and notifies John of new features. Never processes the same
 release twice.
 """

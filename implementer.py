@@ -1,4 +1,4 @@
-"""PRD generation + ralph swarm launcher for Anthropic releases.
+"""PRD generation + ralph swarm launcher for AI platform releases.
 
 New flow (2026-04-14):
   1. generate_prd_and_swarm() — Opus writes a PRD from the evaluator output,
@@ -95,7 +95,7 @@ def _prd_prompt(update: dict[str, Any], evaluation: dict[str, Any]) -> str:
     }
     return f"""You are writing a PRD for an autonomous implementation agent (ralph).
 
-Source: Anthropic {package} {version} release
+Source: {update.get('source', 'unknown')} {package} {version} release
 Release URL: {update.get('url', '')}
 Release title: {update.get('title', '')}
 
@@ -270,14 +270,14 @@ async def _notify_ralph_result(
 
     if rc == 0:
         text = (
-            f"[Anthropic Update] Auto-implemented: {package} {version} — "
+            f"[AI Update] Auto-implemented: {package} {version} — "
             f"{change_count} change(s). Check ~/Projects/agent-core."
         )
     else:
         stderr_tail = (ralph_result.get("stderr") or "").strip().splitlines()[-5:]
         stdout_tail = (ralph_result.get("stdout") or "").strip().splitlines()[-5:]
         text = (
-            f"[Anthropic Update] Ralph FAILED: {package} {version} (rc={rc})\n"
+            f"[AI Update] Ralph FAILED: {package} {version} (rc={rc})\n"
             f"PRD: {ralph_result.get('prd_path', '(unknown)')}\n"
             f"Run manually: ralph {ralph_result.get('target_repo', '')} "
             f"{Path(ralph_result.get('prd_in_repo', '')).name}\n"
@@ -372,7 +372,7 @@ def _ensure_branch(repo: Path, branch_name: str) -> bool:
 
 def _change_prompt(update: dict[str, Any], change: dict[str, Any]) -> str:
     files = change.get("files") or []
-    return f"""You are applying a single, targeted code change derived from an Anthropic release.
+    return f"""You are applying a single, targeted code change derived from an AI platform release.
 
 Release: {update['source']} {update['version']} — {update['title']}
 URL: {update['url']}

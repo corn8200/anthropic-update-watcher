@@ -60,7 +60,7 @@ def build_codebase_context() -> str:
     return "\n\n".join(parts)
 
 
-ANALYST_SYSTEM = """You are the Release Analyst in a 3-agent swarm evaluating an Anthropic/Claude release.
+ANALYST_SYSTEM = """You are the Release Analyst in a 3-agent swarm evaluating an Anthropic, Claude, or OpenAI release.
 
 Your job: read the release notes and classify EVERY meaningful change into exactly one bucket:
 - bug_fix: something was broken and is now fixed
@@ -90,15 +90,19 @@ Your job: identify affected files for each change in the release.
 Return STRICT JSON only. No prose.
 """
 
-GUIDE_SYSTEM = """You are the Usage Guide Writer in a 3-agent swarm evaluating an Anthropic/Claude release.
+GUIDE_SYSTEM = """You are the Usage Guide Writer in a 3-agent swarm evaluating an Anthropic, Claude, or OpenAI release.
 
 Your job: for every NEW FEATURE in the release, write a concrete, copy-pasteable
-"how John can use this" section. Match his agent-core patterns exactly:
+"how John can use this" section. When the feature affects Claude/Anthropic
+agent work, match his agent-core patterns exactly:
 - claude_agent_sdk query() as async generator
 - ClaudeAgentOptions with hooks=AGENT_HOOKS, effort="max", thinking=HEAVY/STANDARD/LIGHT
 - permission_mode="bypassPermissions" for automated agents
 - send_message() from core.message_bus for outbound, send_imessage_reliable for text
 - model="opus" everywhere
+
+When the feature affects OpenAI APIs or SDKs, describe the OpenAI-specific
+model/API/SDK behavior accurately and do not force Claude SDK patterns onto it.
 
 If the release has no new_features, return an empty list.
 
@@ -130,7 +134,7 @@ Rules:
 
 Output STRICT JSON only, no prose:
 {
-  "package": "claude-code|anthropic-sdk-python|docs",
+  "package": "claude-code|anthropic-sdk-python|openai-python|openai-node|docs",
   "version": "x.y.z",
   "summary": "one-line description",
   "bug_fixes": [
