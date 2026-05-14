@@ -42,12 +42,26 @@ WRAPPER_IMPORTS: dict[str, dict[str, tuple[str, ...]]] = {
     "core.mac_sdk": {
         "allowlist": (
             "core/mac_sdk.py",
+            # OPJUNE_DISABLED_AWAITING_MIGRATION: LaunchAgent is disabled; do
+            # not re-enable watcher until these callers are moved to
+            # `claude_call()`.
+            "_sdk_worker.py",
+            "evaluator.py",
+            "implementer.py",
+            "watcher.py",
             "tests/test_opjune_raw_call_scanner.py",
         ),
     },
     "core.mac_sdk.query": {
         "allowlist": (
             "core/mac_sdk.py",
+            # OPJUNE_DISABLED_AWAITING_MIGRATION: LaunchAgent is disabled; do
+            # not re-enable watcher until these callers are moved to
+            # `claude_call()`.
+            "_sdk_worker.py",
+            "evaluator.py",
+            "implementer.py",
+            "watcher.py",
             "tests/test_opjune_raw_call_scanner.py",
         ),
     },
