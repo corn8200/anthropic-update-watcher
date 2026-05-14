@@ -34,5 +34,7 @@ hydrate_claude_oauth_token() {
 
 hydrate_claude_oauth_token
 
-bash /Users/johncornelius/bin/routines-guard.sh || true
+# routines-guard.sh decoupled 2026-05-12 per SWEEP-36 — now runs as
+# its own LaunchAgent com.john.routines-guard at 07:30 daily. This
+# watcher fires at 09:00 and only does the watcher work.
 exec .venv/bin/python watcher.py "$@" 2>&1

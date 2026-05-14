@@ -1,0 +1,9 @@
+repos:
+  - repo: local
+    hooks:
+      - id: opjune-raw-call-scanner
+        name: OpJune raw Anthropic/Claude call scanner
+        entry: python .opjune/raw-call-scanner.py .
+        language: system
+        pass_filenames: false
+        always_run: true
