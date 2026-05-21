@@ -1,0 +1,220 @@
+[
+  {
+    "update": {
+      "source": "https://docs.anthropic.com/en/release-notes/api",
+      "version": "2026-05-16 api changelog",
+      "url": "https://docs.anthropic.com/en/release-notes/api"
+    },
+    "plan": {
+      "summary": "API release notes with model, tool-use, and prompt-caching changes.",
+      "new_features": [
+        {
+          "type": "new_feature",
+          "title": "Tool-result streaming controls",
+          "description": "Adds controls for tool-result streaming in agent workflows.",
+          "usage_for_john": "Check command and worker surfaces that stream tool output."
+        }
+      ],
+      "enhancements": [
+        {
+          "type": "enhancement",
+          "title": "Prompt caching metrics",
+          "description": "Improves visibility into prompt caching behavior."
+        }
+      ],
+      "bug_fixes": []
+    }
+  },
+  {
+    "update": {
+      "source": "https://github.com/anthropics/anthropic-sdk-python",
+      "version": "v0.52.0",
+      "url": "https://github.com/anthropics/anthropic-sdk-python/releases"
+    },
+    "plan": {
+      "summary": "Python SDK release with retry and response parsing updates.",
+      "new_features": [],
+      "enhancements": [
+        {
+          "type": "enhancement",
+          "title": "Typed beta response helpers",
+          "description": "Adds typed helpers for beta API responses.",
+          "usage_for_john": "Review local SDK wrappers before upgrading pinned dependencies."
+        }
+      ],
+      "bug_fixes": [
+        {
+          "type": "bug_fix",
+          "title": "Retry header parsing",
+          "description": "Handles missing retry headers more defensively."
+        }
+      ]
+    }
+  },
+  {
+    "update": {
+      "source": "https://github.com/anthropics/anthropic-sdk-typescript",
+      "version": "v0.48.0",
+      "url": "https://github.com/anthropics/anthropic-sdk-typescript/releases"
+    },
+    "plan": {
+      "summary": "TypeScript SDK release with schema and streaming updates.",
+      "new_features": [
+        {
+          "type": "new_feature",
+          "title": "Batch helper types",
+          "description": "Adds helper types for message batch workflows."
+        }
+      ],
+      "enhancements": [],
+      "bug_fixes": []
+    }
+  },
+  {
+    "update": {
+      "source": "https://docs.anthropic.com/en/docs/claude-code/release-notes",
+      "version": "Claude Code 2.1.0",
+      "url": "https://docs.anthropic.com/en/docs/claude-code/release-notes"
+    },
+    "plan": {
+      "summary": "Claude Code release with background-session and MCP behavior changes.",
+      "new_features": [
+        {
+          "type": "new_feature",
+          "title": "Background session handoff",
+          "description": "Improves background session handoff between active and detached work.",
+          "usage_for_john": "Useful for long-running Codex and Claude pane work."
+        }
+      ],
+      "enhancements": [
+        {
+          "type": "enhancement",
+          "title": "MCP startup logging",
+          "description": "Adds clearer logs when MCP servers fail during startup."
+        }
+      ],
+      "bug_fixes": []
+    }
+  },
+  {
+    "update": {
+      "source": "https://www.anthropic.com/news",
+      "version": "Claude for business update",
+      "url": "https://www.anthropic.com/news"
+    },
+    "plan": {
+      "summary": "Product announcement with enterprise and small-business packaging changes.",
+      "new_features": [
+        {
+          "type": "new_feature",
+          "title": "Small business plan",
+          "description": "Introduces a new plan between consumer and enterprise tiers."
+        }
+      ],
+      "enhancements": [],
+      "bug_fixes": []
+    }
+  },
+  {
+    "update": {
+      "source": "https://docs.anthropic.com/en/docs/build-with-claude/mcp",
+      "version": "MCP documentation refresh",
+      "url": "https://docs.anthropic.com/en/docs/build-with-claude/mcp"
+    },
+    "plan": {
+      "summary": "MCP documentation refresh with server configuration guidance.",
+      "new_features": [],
+      "enhancements": [
+        {
+          "type": "enhancement",
+          "title": "Server configuration examples",
+          "description": "Documents more examples for local and remote MCP server setup.",
+          "usage_for_john": "Compare against local Claude and Codex MCP templates."
+        }
+      ],
+      "bug_fixes": []
+    }
+  },
+  {
+    "update": {
+      "source": "https://docs.anthropic.com/en/docs/build-with-claude/tool-use",
+      "version": "Tool use guide update",
+      "url": "https://docs.anthropic.com/en/docs/build-with-claude/tool-use"
+    },
+    "plan": {
+      "summary": "Tool-use documentation update for structured tool calls.",
+      "new_features": [],
+      "enhancements": [
+        {
+          "type": "enhancement",
+          "title": "Structured tool call examples",
+          "description": "Clarifies examples for multi-step tool workflows."
+        }
+      ],
+      "bug_fixes": []
+    }
+  },
+  {
+    "update": {
+      "source": "https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching",
+      "version": "Prompt caching guide update",
+      "url": "https://docs.anthropic.com/en/docs/build-with-claude/prompt-caching"
+    },
+    "plan": {
+      "summary": "Prompt caching guide update with lifecycle notes.",
+      "new_features": [],
+      "enhancements": [
+        {
+          "type": "enhancement",
+          "title": "Cache lifecycle notes",
+          "description": "Explains cache lifetime and cache hit accounting."
+        }
+      ],
+      "bug_fixes": []
+    }
+  },
+  {
+    "update": {
+      "source": "https://docs.anthropic.com/en/docs/about-claude/models",
+      "version": "Model documentation refresh",
+      "url": "https://docs.anthropic.com/en/docs/about-claude/models"
+    },
+    "plan": {
+      "summary": "Model documentation refresh with current model positioning.",
+      "new_features": [],
+      "enhancements": [
+        {
+          "type": "enhancement",
+          "title": "Model selection notes",
+          "description": "Updates guidance for choosing Opus, Sonnet, and Haiku models."
+        }
+      ],
+      "bug_fixes": []
+    }
+  },
+  {
+    "update": {
+      "source": "https://docs.anthropic.com/en/release-notes/claude-apps",
+      "version": "Claude app release notes",
+      "url": "https://docs.anthropic.com/en/release-notes/claude-apps"
+    },
+    "plan": {
+      "summary": "Claude app release notes with desktop behavior updates.",
+      "new_features": [],
+      "enhancements": [
+        {
+          "type": "enhancement",
+          "title": "Desktop connector notes",
+          "description": "Clarifies desktop connector behavior for local files and tools."
+        }
+      ],
+      "bug_fixes": [
+        {
+          "type": "bug_fix",
+          "title": "Attachment rendering fix",
+          "description": "Fixes a display issue for some large attachments."
+        }
+      ]
+    }
+  }
+]
